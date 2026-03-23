@@ -1,0 +1,19 @@
+{
+  "include": ["client/src"],
+  "exclude": ["node_modules", "dist", "build"],
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "moduleResolution": "bundler",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "baseUrl": "client",
+    "paths": {
+      "@/*": ["src/*"]
+    }
+  }
+}
