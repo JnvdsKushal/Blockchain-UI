@@ -1,0 +1,3 @@
+[workspace]
+members = ["chain_a", "chain_b", "bridge"]
+resolver = "2"

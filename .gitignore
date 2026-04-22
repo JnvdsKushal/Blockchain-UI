@@ -1,0 +1,58 @@
+# =========================
+# 🔴 RUST (WORKSPACE)
+# =========================
+
+# build output (VERY IMPORTANT)
+target/
+
+# Rust backup files
+**/*.rs.bk
+
+# cargo metadata
+.cargo/
+
+# =========================
+# ⚠️ Cargo.lock
+# =========================
+
+# KEEP this for binary projects (RECOMMENDED)
+# REMOVE ONLY if you know what you're doing
+# Cargo.lock
+
+# =========================
+# 🟡 LOGS / TEMP
+# =========================
+*.log
+*.tmp
+
+# =========================
+# 🟣 IDE / EDITOR
+# =========================
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# =========================
+# 🔵 OS FILES
+# =========================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# =========================
+# 🧪 DEBUG / CACHE
+# =========================
+*.cache
+*.bak
+*.old
+
+# =========================
+# 🔐 SECRETS
+# =========================
+.env
+.env.*
+secret.json
+private_key*
