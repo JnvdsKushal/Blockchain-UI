@@ -1,77 +1,51 @@
-import { ApiPromise } from "@polkadot/api";
-import { web3Accounts, web3Enable } from "@polkadot/extension-dapp";
-import { InjectedAccountWithMeta } from "@polkadot/extension-inject/types";
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { connectChainA } from "../api/chainA";
-import { connectChainB } from "../api/chainB";
-import { APP_NAME } from "../const";
+import { createContext, useContext, useState, ReactNode } from "react";
 
 interface ChainContextType {
-  apiA: ApiPromise | null;
-  apiB: ApiPromise | null;
-  accounts: InjectedAccountWithMeta[];
-  selectedAccount: InjectedAccountWithMeta | null;
-  setSelectedAccount: (acc: InjectedAccountWithMeta) => void;
-  chainAStatus: "connected" | "disconnected" | "syncing";
-  chainBStatus: "connected" | "disconnected" | "syncing";
-  connectWallet: () => Promise<void>;
+  chainAStatus: "connected" | "disconnected";
+  chainBStatus: "connected" | "disconnected";
+  accounts: { address: string }[];
+  selectedAccount: { address: string };
+  setSelectedAccount: (acc: { address: string }) => void;
   isWalletConnected: boolean;
+  connectWallet: () => Promise<void>;
 }
 
 const ChainContext = createContext<ChainContextType | null>(null);
 
 export function ChainProvider({ children }: { children: ReactNode }) {
-  const [apiA, setApiA] = useState<ApiPromise | null>(null);
-  const [apiB, setApiB] = useState<ApiPromise | null>(null);
-  const [accounts, setAccounts] = useState<InjectedAccountWithMeta[]>([]);
-  const [selectedAccount, setSelectedAccount] = useState<InjectedAccountWithMeta | null>(null);
-  const [chainAStatus, setChainAStatus] = useState<"connected" | "disconnected" | "syncing">("disconnected");
-  const [chainBStatus, setChainBStatus] = useState<"connected" | "disconnected" | "syncing">("disconnected");
 
-  // Connect to both chains on mount
-  useEffect(() => {
-    async function init() {
-      try {
-        setChainAStatus("syncing");
-        const a = await connectChainA();
-        setApiA(a);
-        setChainAStatus("connected");
-      } catch (e) {
-        console.error("Chain A failed:", e);
-        setChainAStatus("disconnected");
-      }
+  // 🔥 Fake connection (since backend is always running)
+  const [chainAStatus] = useState<"connected" | "disconnected">("connected");
+  const [chainBStatus] = useState<"connected" | "disconnected">("connected");
 
-      try {
-        setChainBStatus("syncing");
-        const b = await connectChainB();
-        setApiB(b);
-        setChainBStatus("connected");
-      } catch (e) {
-        console.error("Chain B failed:", e);
-        setChainBStatus("disconnected");
-      }
-    }
+  // 🔥 Fake wallet (no polkadot extension needed)
+const demoAccounts = [
+  { address: "assets1" },
+  { address: "assets2" },
+  { address: "assets3" },
+];
 
-    init();
-  }, []);
+const [accounts] = useState(demoAccounts);
+
+const [selectedAccount, setSelectedAccount] = useState(demoAccounts[0]);
 
   const connectWallet = async () => {
-    const extensions = await web3Enable(APP_NAME);
-    if (extensions.length === 0) {
-      alert("Polkadot.js extension not found. Please install it.");
-      return;
-    }
-    const allAccounts = await web3Accounts();
-    setAccounts(allAccounts);
-    if (allAccounts.length > 0) setSelectedAccount(allAccounts[0]);
-  };
+  alert("Wallet Connected ✅");
+  setSelectedAccount(accounts[0]);
+};
 
   return (
-    <ChainContext.Provider value={{
-      apiA, apiB, accounts, selectedAccount, setSelectedAccount,
-      chainAStatus, chainBStatus, connectWallet,
-      isWalletConnected: accounts.length > 0,
-    }}>
+    <ChainContext.Provider
+      value={{
+        chainAStatus,
+        chainBStatus,
+        accounts,
+        selectedAccount,
+        setSelectedAccount,
+        isWalletConnected: true,
+        connectWallet,
+      }}
+    >
       {children}
     </ChainContext.Provider>
   );

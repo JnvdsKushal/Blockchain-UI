@@ -19,8 +19,8 @@ function Router() {
   return (
     <>
       <Navbar currentPage={location} />
-      <div className="flex">
-        <div className="flex-1 lg:ml-64">
+     <div className="flex">
+  <div className="flex-1">
           <Switch>
             <Route path="/" component={Landing} />
             <Route path="/dashboard" component={Dashboard} />

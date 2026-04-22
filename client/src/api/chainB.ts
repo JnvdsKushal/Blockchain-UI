@@ -1,106 +1,62 @@
-import { ApiPromise, WsProvider, Keyring } from "@polkadot/api";
-import { ISubmittableResult } from "@polkadot/types/types";
-import { CHAIN_B_WS } from "../const";
+const BASE_B =
+  (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_CHAIN_B_API) ||
+  "http://localhost:8001";
 
-let apiB: ApiPromise | null = null;
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-export async function connectChainB(): Promise<ApiPromise> {
-  if (apiB && apiB.isConnected) return apiB;
-
-  const provider = new WsProvider(CHAIN_B_WS);
-  apiB = await ApiPromise.create({ provider });
-
-  await apiB.isReady;
-
-  console.log(
-    "Chain B connected:",
-    apiB.runtimeVersion.specName.toString()
-  );
-
-  return apiB;
+export interface MintedTransaction {
+  id: string;
+  receiver: string;
+  amount: number;
+  message: string;
+  source_tx_hash: string;
+  mint_hash: string;
+  timestamp: number;
 }
 
-export function getChainB(): ApiPromise | null {
-  return apiB;
+export interface ReceivedDataResponse {
+  count: number;
+  total_minted: number;
+  data: MintedTransaction[];
 }
 
-export async function disconnectChainB() {
-  if (apiB) {
-    await apiB.disconnect();
-    apiB = null;
-  }
+export interface ChainBBalance {
+  address: string;
+  balance: number;
+  chain: string;
 }
 
-export async function getBalanceChainB(address: string): Promise<string> {
-  const api = await connectChainB();
+// ─── API ──────────────────────────────────────────────────────────────────────
 
-  const accountInfo: any = await api.query.system.account(address);
-
-  return String(accountInfo.data.free.toHuman());
+/** GET /balance/:address  →  balance + chain label */
+export async function getBalanceChainB(address: string): Promise<number> {
+  const res = await fetch(`${BASE_B}/balance/${encodeURIComponent(address)}`);
+  if (!res.ok) throw new Error(`Chain B balance fetch failed: ${res.status}`);
+  const data: ChainBBalance = await res.json();
+  return data.balance ?? 0;
 }
 
-export async function getMintedAssets(address: string): Promise<string> {
-  const api = await connectChainB();
-
-  try {
-    const minted: any = await api.query.bridge?.mintedAssets(address);
-
-    if (!minted) return "0";
-
-    return String(minted.toHuman());
-  } catch {
-    return "0";
-  }
+/**
+ * GET /received-data
+ * Returns all minted transactions on Chain B together with the running total.
+ */
+export async function getMintedAssets(): Promise<MintedTransaction[]> {
+  const res = await fetch(`${BASE_B}/received-data`);
+  if (!res.ok) throw new Error(`Chain B received-data fetch failed: ${res.status}`);
+  const data: ReceivedDataResponse = await res.json();
+  return data.data ?? [];
 }
 
-export async function mintOnChainB(
-  recipientAddress: string,
-  amount: bigint
-): Promise<string> {
+/** GET /received-data  →  full response including total_minted */
+export async function getReceivedDataFull(): Promise<ReceivedDataResponse> {
+  const res = await fetch(`${BASE_B}/received-data`);
+  if (!res.ok) throw new Error(`Chain B received-data fetch failed: ${res.status}`);
+  return res.json();
+}
 
-  const api = await connectChainB();
-
-  const keyring = new Keyring({ type: "sr25519" });
-  const alice = keyring.addFromUri("//Alice");
-
-  return new Promise((resolve, reject) => {
-
-    api.tx.balances
-      .transferKeepAlive(recipientAddress, amount)
-      .signAndSend(alice, (result: ISubmittableResult) => {
-
-        const { status, dispatchError } = result;
-
-        if (dispatchError) {
-
-          if (dispatchError.isModule) {
-
-            const decoded = api.registry.findMetaError(
-              dispatchError.asModule
-            );
-
-            reject(new Error(`${decoded.section}.${decoded.name}`));
-
-          } else {
-
-            reject(new Error(dispatchError.toString()));
-
-          }
-
-          return;
-
-        }
-
-        if (status.isFinalized) {
-
-          console.log("Mint finalized on Chain B");
-
-          resolve(status.asFinalized.toString());
-
-        }
-
-      });
-
-  });
-
+/** GET /stats */
+export async function getChainBStats(): Promise<Record<string, unknown>> {
+  const res = await fetch(`${BASE_B}/stats`);
+  if (!res.ok) throw new Error(`Chain B stats fetch failed: ${res.status}`);
+  return res.json();
 }

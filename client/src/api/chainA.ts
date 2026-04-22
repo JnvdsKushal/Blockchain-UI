@@ -1,55 +1,82 @@
-import { ApiPromise, WsProvider } from "@polkadot/api";
-import { CHAIN_A_WS } from "../const";
+const BASE_A =
+  (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_CHAIN_A_API) ||
+  "http://localhost:8000";
 
-let apiA: ApiPromise | null = null;
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-export async function connectChainA(): Promise<ApiPromise> {
-  if (apiA && apiA.isConnected) return apiA;
-
-  const provider = new WsProvider(CHAIN_A_WS);
-  apiA = await ApiPromise.create({ provider });
-
-  await apiA.isReady;
-
-  console.log(
-    "Chain A connected:",
-    apiA.runtimeVersion.specName.toString()
-  );
-
-  return apiA;
+export interface ChainATransaction {
+  id: string;
+  sender: string;
+  receiver: string;
+  amount: number;
+  message: string;
+  timestamp: number;
+  hash: string;
+  tx_type: string;
 }
 
-export function getChainA(): ApiPromise | null {
-  return apiA;
+export interface LockResult {
+  success: boolean;
+  tx_hash: string;
+  /** lock_id === tx_hash — used to poll /status on the bridge */
+  lock_id: string;
+  message: string;
+  transaction?: ChainATransaction;
+  error?: string;
 }
 
-export async function disconnectChainA() {
-  if (apiA) {
-    await apiA.disconnect();
-    apiA = null;
-  }
-}
+// ─── API ──────────────────────────────────────────────────────────────────────
 
+/** GET /balance/:address  →  balance as a plain number */
 export async function getBalanceChainA(address: string): Promise<number> {
-  const api = await connectChainA();
-
-  const accountInfo: any = await api.query.system.account(address);
-
-  const rawBalance = accountInfo.data.free.toString();
-
-  return Number(rawBalance) / 1e12;
+  const res = await fetch(`${BASE_A}/balance/${encodeURIComponent(address)}`);
+  if (!res.ok) throw new Error(`Chain A balance fetch failed: ${res.status}`);
+  const data = await res.json();
+  return data.balance ?? 0;
 }
 
-export async function getLockedAssets(address: string): Promise<string> {
-  const api = await connectChainA();
+/**
+ * POST /lock
+ * Locks `amount` tokens on Chain A and returns the lock result.
+ * `lock_id` in the response is the tx_hash to pass to the bridge /status poll.
+ */
+export async function lockOnChainA(
+  sender: string,
+  receiver: string,
+  amount: number,
+  message: string
+): Promise<LockResult> {
+  const res = await fetch(`${BASE_A}/lock`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sender, receiver, amount, message }),
+  });
 
-  try {
-    const locked = await api.query.bridge?.lockedAssets(address);
+  const data = await res.json();
 
-    if (!locked) return "0";
-
-    return String(locked.toHuman());
-  } catch {
-    return "0";
+  if (!res.ok) {
+    throw new Error(data.error || data.message || "Lock failed");
   }
+
+  return data as LockResult;
+}
+
+/** GET /transactions  →  array of ChainATransaction (newest last) */
+export async function getTransactionsChainA(): Promise<ChainATransaction[]> {
+  const res = await fetch(`${BASE_A}/transactions`);
+  if (!res.ok) throw new Error(`Chain A transactions fetch failed: ${res.status}`);
+  const data = await res.json();
+  return (data.transactions ?? []) as ChainATransaction[];
+}
+
+/** POST /fund/:address  →  credit `amount` tokens (dev helper) */
+export async function fundAccountChainA(
+  address: string,
+  amount: number
+): Promise<void> {
+  await fetch(`${BASE_A}/fund/${encodeURIComponent(address)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ amount }),
+  });
 }

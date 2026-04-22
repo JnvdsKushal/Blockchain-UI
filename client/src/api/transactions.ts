@@ -1,29 +1,94 @@
-import { connectChainA } from "./chainA";
+import { getTransactionsChainA, ChainATransaction } from "./chainA";
+import { getMintedAssets, MintedTransaction } from "./chainB";
 
-export async function getTransactions() {
-  const api = await connectChainA();
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-  const events: any = await api.query.system.events();
+/** Unified view used by the transaction table in the UI */
+export interface TransactionRecord {
+  id: string;
+  sender: string;
+  receiver: string;
+  amount: number;
+  message: string;
+  /** tx_type from Chain A ("lock" / "transfer") or "mint" for Chain B rows */
+  status: string;
+  timestamp: string;
+  /** Which chain originated this record */
+  chain: "A" | "B";
+  /** Raw tx hash (Chain A) or mint hash (Chain B) */
+  hash: string;
+}
 
-  const txs: any[] = [];
+// ─── Fetch helpers ─────────────────────────────────────────────────────────────
 
-  events.forEach((record: any, index: number) => {
-    const { event } = record;
+/**
+ * Fetch and format all lock transactions from Chain A.
+ * Newest first.
+ */
+export async function getTransactions(): Promise<TransactionRecord[]> {
+  try {
+    const raw: ChainATransaction[] = await getTransactionsChainA();
 
-    if (event.section === "balances" && event.method === "Transfer") {
-      const [from, to, amount] = event.data;
+    return raw
+      .map((tx) => ({
+        id: tx.id,
+        sender: tx.sender,
+        receiver: tx.receiver,
+        amount: tx.amount,
+        message: tx.message,
+        status: tx.tx_type,           // "lock" or "transfer"
+        timestamp: new Date(tx.timestamp * 1000).toLocaleString(),
+        chain: "A" as const,
+        hash: tx.hash,
+      }))
+      .reverse();
+  } catch (error) {
+    console.error("[transactions] Chain A fetch error:", error);
+    return [];
+  }
+}
 
-      txs.push({
-        id: event.hash?.toString() || index.toString(),
-        sender: from.toString(),
-        amount: (Number(amount.toString()) / 1e12).toFixed(4),
-        token: "DOT",
-        status: "Completed",
-        timestamp: new Date().toLocaleString(),
-        hash: record.phase?.toString() || "0x",
-      });
-    }
-  });
+/**
+ * Fetch and format all minted transactions from Chain B.
+ * Newest first.
+ */
+export async function getMintedTransactions(): Promise<TransactionRecord[]> {
+  try {
+    const raw: MintedTransaction[] = await getMintedAssets();
 
-  return txs.reverse();
+    return raw
+      .map((tx) => ({
+        id: tx.id,
+        sender: "bridge-relayer",      // mints are initiated by the relayer
+        receiver: tx.receiver,
+        amount: tx.amount,
+        message: tx.message,
+        status: "mint",
+        timestamp: new Date(tx.timestamp * 1000).toLocaleString(),
+        chain: "B" as const,
+        hash: tx.mint_hash,
+      }))
+      .reverse();
+  } catch (error) {
+    console.error("[transactions] Chain B fetch error:", error);
+    return [];
+  }
+}
+
+/**
+ * Combined view — Chain A locks + Chain B mints, newest first.
+ */
+export async function getAllTransactions(): Promise<TransactionRecord[]> {
+  const [chainA, chainB] = await Promise.allSettled([
+    getTransactions(),
+    getMintedTransactions(),
+  ]);
+
+  const a = chainA.status === "fulfilled" ? chainA.value : [];
+  const b = chainB.status === "fulfilled" ? chainB.value : [];
+
+  // Merge and sort by ISO timestamp descending
+  return [...a, ...b].sort((x, y) =>
+    new Date(y.timestamp).getTime() - new Date(x.timestamp).getTime()
+  );
 }
